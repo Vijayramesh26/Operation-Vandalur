@@ -1,12 +1,12 @@
 # Operation Vandalur: Tiger Escape 🐅
 
-![Operation Vandalur: Tiger Escape](assets/social-preview.png)
+![Operation Vandalur: Tiger Escape](assets/social-preview.jpg)
 
 A top-down browser game set in Tamil Nadu. A tiger has escaped from Vandalur Zoo. You play the Forest Department officer who must track it at night, keep villagers safe, and bring it back **alive**.
 
 **▶ Play:** https://vijayramesh26.github.io/Operation-Vandalur/
 
-It runs in any modern browser on desktop and mobile and needs no install. On mobile the game goes fullscreen and switches to landscape on your first tap.
+It runs in any modern browser on desktop and mobile and needs no install. On Android the game goes fullscreen and switches to landscape on your first tap. On iPhone, Safari does not allow web pages to go fullscreen, so tap **Share → Add to Home Screen** and open the game from that icon.
 
 ---
 
@@ -66,7 +66,7 @@ It runs in any modern browser on desktop and mobile and needs no install. On mob
 - **Star ratings:** up to 3 stars per mission for speed, darts used and keeping panic low.
 - **Endless mode:** random, harder rounds with a score and a saved high score.
 - **Weather and time:** monsoon rain with lightning, and a night-to-dawn cycle that brings more villagers out.
-- **Story scenes:** a press meet before each mission, TV news bulletins between missions, and an ending cutscene.
+- **Story scenes:** a prologue about T37 "Veeran", the tiger you must save; a press meet before each mission, TV news bulletins between missions, and an ending cutscene.
 - **English and Tamil** text throughout.
 - **Sound:** all music and sound effects are generated in the browser with the Web Audio API.
 - **Touch support:** on-screen joystick and buttons for phones and tablets.
@@ -90,8 +90,20 @@ python3 -m http.server 8000
 ```
 index.html   page and canvas
 game.js      the whole game (rendering, levels, audio, input)
-assets/      optional images
+assets/      icons, social preview, photos/ (tiger photos), optional CM photo
 ```
+
+---
+
+## Credits
+
+Tiger photos are from Wikimedia Commons and released under **CC0 (public domain)**:
+
+- App icon, social preview and title screen: ["Tiger-ga7c0f1b70 1280.jpg"](https://commons.wikimedia.org/wiki/File:Tiger-ga7c0f1b70_1280.jpg)
+- Capture news and mission success: ["Sleeping tiger up close (Unsplash).jpg"](https://commons.wikimedia.org/wiki/File:Sleeping_tiger_up_close_(Unsplash).jpg)
+- CCTV news and mission failed: ["Tiger fangs (Unsplash).jpg"](https://commons.wikimedia.org/wiki/File:Tiger_fangs_(Unsplash).jpg)
+- Prologue (cub): ["Tiger baby kanha NP.jpg"](https://commons.wikimedia.org/wiki/File:Tiger_baby_kanha_NP.jpg)
+- Zoo release and final news: ["Tiger in a zoo (Unsplash).jpg"](https://commons.wikimedia.org/wiki/File:Tiger_in_a_zoo_(Unsplash).jpg)
 
 ---
 

@@ -19,6 +19,13 @@ addEventListener('resize', resize);
 resize();
 
 const FONT = '"Noto Sans Tamil", "Latha", sans-serif';
+// Real tiger photos (CC0, Wikimedia Commons) for menus, news and cutscenes.
+// Until one has loaded, photo() returns null and the drawn version is used.
+const PHOTOS = {};
+for (const n of ['water', 'sleeping', 'snarl', 'zoo', 'cub']) {
+  const im = new Image(); im.onload = () => { im.ok = true; }; im.src = `assets/photos/tiger-${n}.jpg`; PHOTOS[n] = im;
+}
+const photo = n => (PHOTOS[n].ok ? PHOTOS[n] : null);
 const DOSES = [null, { name: 'LOW', amt: 25 }, { name: 'MED', amt: 45 }, { name: 'HIGH', amt: 70 }];
 const SLEEP_AT = 100;
 const OVERDOSE_AT = 150;
@@ -36,8 +43,8 @@ const LEVELS = [
     torch: 230, darts: 6, panicRate: 6, sedDecay: 3, corner: 0.6, fleeSpeed: 175,
     news: [['Tiger escapes from Vandalur Zoo! Forest Dept on high alert', 'வண்டலூர் பூங்காவில் இருந்து புலி தப்பியது! வனத்துறை உஷார்']],
     brief: [
-      ['Fellow citizens, a tiger has escaped from Vandalur Zoo tonight.',
-       'அன்பார்ந்த மக்களே, இன்றிரவு வண்டலூர் பூங்காவில் இருந்து ஒரு புலி தப்பியுள்ளது.'],
+      ['Fellow citizens, tiger T37 has escaped from Vandalur Zoo tonight.',
+       'அன்பார்ந்த மக்களே, இன்றிரவு வண்டலூர் பூங்காவில் இருந்து T37 என்ற புலி தப்பியுள்ளது.'],
       ['I have ordered a special task force of the Forest Department and Police.',
        'வனத்துறை மற்றும் காவல்துறை சிறப்புப் படை அமைக்க உத்தரவிட்டுள்ளேன்.'],
       ['Officer, keep the villagers safe. Evacuate them if the tiger comes close.',
@@ -540,6 +547,8 @@ addEventListener('keydown', e => {
     else if (e.code === 'Digit0') endlessSel = true;
     else if (e.code === 'Enter' || e.code === 'Space') startSelected();
   }
+  else if (state === 'prologue' && (e.code === 'Enter' || e.code === 'Space')) advancePrologue();
+  else if (state === 'prologue' && e.code === 'Escape') startBriefing();
   else if (state === 'briefing' && (e.code === 'Enter' || e.code === 'Space')) advanceBriefing();
   else if (state === 'briefing' && e.code === 'Escape') state = 'play';
   else if (endless && (state === 'win' || state === 'lose') && (e.code === 'Enter' || e.code === 'KeyR')) {
@@ -577,6 +586,7 @@ cvs.addEventListener('mousedown', () => {
   audio();
   if (state === 'title' || state === 'ending') { tapMenu(mouse.x, mouse.y); return; }
   if (state === 'briefing') { advanceBriefing(); return; }
+  if (state === 'prologue') { advancePrologue(); return; }
   if (state === 'bulletin') { advanceBulletin(); return; }
   if (state === 'pause') { tapMenu(mouse.x, mouse.y); return; }
   if (state === 'play') { if (!startMapDrag('mouse', mouse.x, mouse.y)) shoot(); }
@@ -718,7 +728,7 @@ function scoreRound() {
     try { localStorage.setItem('tigerEndlessBest', endlessBest); } catch (err) { /* storage blocked */ }
   }
 }
-function startSelected() { if (endlessSel) startEndless(); else startBriefing(); }
+function startSelected() { if (endlessSel) startEndless(); else if (levelIdx === 0) startPrologue(); else startBriefing(); }
 function drawEndlessEnd() {
   const e = endless, y = VH / 2 - 170;
   if (state === 'win') {
@@ -2180,7 +2190,17 @@ function drawHelp() {
   // level twist
   ctx.fillStyle = '#ffcc80'; ctx.font = `bold 16px ${FONT}`; ctx.fillText(`THIS LEVEL: ${L.name}`, 40, y + 10);
   ctx.fillStyle = '#eee'; ctx.font = `15px ${FONT}`;
-  wrapText(L.brief.slice(1).map(b => b[0]).join(' ') || L.brief[0][0], 40, y + 34, 580, 21);
+  const ly = wrapText(L.brief.slice(1).map(b => b[0]).join(' ') || L.brief[0][0], 40, y + 34, 580, 21);
+  // "Meet T37" card with a real photo, in the space under the level text
+  const hp = photo('water'), cy = Math.max(ly + 8, 566);
+  if (hp && cy + 104 <= 712) {
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(40, cy, 580, 104);
+    ctx.save(); ctx.beginPath(); ctx.rect(40, cy, 166, 104); ctx.clip(); drawCover(hp, 40 - 40, cy - 14, 246, 150); ctx.restore();
+    ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 2; ctx.strokeRect(40, cy, 580, 104); ctx.strokeRect(40, cy, 166, 104);
+    ctx.fillStyle = '#ff9800'; ctx.font = `bold 17px ${FONT}`; ctx.fillText('MEET T37 "VEERAN"  ·  வீரன்', 222, cy + 26);
+    ctx.fillStyle = '#ddd'; ctx.font = `14px ${FONT}`;
+    wrapText('Male Bengal tiger, 7 years, 210 kg. He is not a man-eater: he is scared and lost. Loud noise and running make him panic. Dart him, never hurt him.', 222, cy + 50, 385, 19);
+  }
   // controls (right column)
   const cx = 670;
   ctx.fillStyle = '#ffcc80'; ctx.font = `bold 18px ${FONT}`; ctx.fillText('CONTROLS', cx, 130);
@@ -2212,6 +2232,8 @@ function centerText(txt, y, size, color) {
 
 function drawTitle() {
   ctx.fillStyle = '#0d1a0a'; ctx.fillRect(0, 0, VW, VH);
+  const bgp = photo('water');
+  if (bgp) { drawCover(bgp, 0, 0, VW, VH); ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(0, 0, VW, VH); }
   const y = VH / 2 - 190;
   centerText('OPERATION VANDALUR', y, 46, '#ff9800');
   centerText('TIGER ESCAPE', y + 50, 34, '#fff');
@@ -2265,12 +2287,15 @@ function drawTitle() {
 }
 
 function drawEnd() {
-  ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, VW, VH);
+  const bgp = photo(state === 'win' ? 'sleeping' : 'snarl');
+  if (bgp) drawCover(bgp, 0, 0, VW, VH);
+  ctx.fillStyle = bgp ? 'rgba(0,0,0,0.66)' : 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, VW, VH);
   if (endless) { drawEndlessEnd(); return; }
   const y = VH / 2 - 100;
   if (state === 'win') {
     const stars = winStars;
     drawMedalCeremony(stars);
+    drawPhotoMedal(VW / 2 + 420, VH / 2 - 150, 58, stars);
     centerText('MISSION SUCCESS!', y, 48, '#66bb6a');
     centerText('புலி பத்திரமாக பிடிபட்டது!', y + 44, 24, '#c8e6c9');
     centerText('★'.repeat(stars) + '☆'.repeat(3 - stars), y + 100, 52, '#ffd54f');
@@ -2278,6 +2303,7 @@ function drawEnd() {
     if (newBest) centerText('NEW BEST!', y + 64, 18, '#ffd54f');
     centerText('Tiger fact: An adult Bengal tiger can eat up to 30 kg of meat in one meal.', y + 180, 15, '#bbb');
   } else {
+    drawLoseCard(Math.min(VW / 2 + 480, VW - 130), VH / 2 - 40);
     centerText('MISSION FAILED', y, 48, '#ef5350');
     centerText('பணி தோல்வி', y + 44, 24, '#ffcdd2');
     centerText(endReason, y + 100, 20, '#fff');
@@ -2314,7 +2340,7 @@ function startBulletin() {
   const [md, mdTa] = MEDALS[winStars];
   bulStories = [{
     inset: 'capture', tag: 'TIGER CAPTURED',
-    head: [`Tiger captured alive near ${L.place}`, `${L.placeTa} புலி உயிருடன் பிடிபட்டது`],
+    head: [`Tiger T37 captured alive near ${L.place}`, `${L.placeTa} T37 புலி உயிருடன் பிடிபட்டது`],
     sub: [`CM ${CM_NAME} presents ${md} medal to the forest officer`, `வன அதிகாரிக்கு முதல்வர் ${CM_NAME_TA} ${mdTa}ப் பதக்கம் வழங்கினார்`],
     facts: [['TIME', mm], ['DARTS', `${used}`], ['EVACUATED', `${saved}/${villagers.length}`], ['RATING', '★'.repeat(winStars) + '☆'.repeat(3 - winStars)]],
   }];
@@ -2322,7 +2348,7 @@ function startBulletin() {
   if (next) {
     bulStories.push({
       inset: 'cctv', tag: 'FRESH ALERT', cam: next.name,
-      head: [`Fresh tiger sighting reported: ${next.name}`, `புதிய எச்சரிக்கை: ${next.ta} பகுதியில் புலி`],
+      head: [`Fresh T37 sighting reported: ${next.name}`, `புதிய எச்சரிக்கை: ${next.ta} பகுதியில் T37 புலி`],
       sub: next.news[0],
     });
     if (next.rain) bulStories.push({
@@ -2383,6 +2409,105 @@ function caption(en, ta, t) {
   outlinedText(ta, VW / 2 - ctx.measureText(ta).width / 2, VH - 36, fs, '#ffe082', false);
   ctx.globalAlpha = 1;
 }
+// ---------- prologue: who the tiger is (shown before level 1) ----------
+const TIGER_FILE = [
+  ['ID', 'T37'], ['NAME', 'Veeran  (வீரன்)'], ['SPECIES', 'Bengal tiger, male'], ['AGE', '7 years'],
+  ['WEIGHT', '210 kg'], ['RESCUED', 'Sathyamangalam, 2019'], ['HOME', 'Vandalur Zoo, Enclosure 4'],
+];
+const PROLOGUE = [
+  { img: 'cub', tag: '2019  ·  SATHYAMANGALAM TIGER RESERVE', tagTa: 'சத்தியமங்கலம் புலிகள் காப்பகம்',
+    en: 'Forest guards find a three-month-old cub alone in the forest. His mother is never seen again.',
+    ta: 'காட்டில் தனியாக இருந்த மூன்று மாதப் புலிக்குட்டியை வனக் காவலர்கள் கண்டெடுத்தனர். அதன் தாய் மீண்டும் காணப்படவில்லை.' },
+  { img: 'zoo', tag: '2020  ·  VANDALUR ZOO', tagTa: 'வண்டலூர் உயிரியல் பூங்கா',
+    en: 'He grows up at Vandalur Zoo, tagged T37. The keepers call him Veeran, "the brave one".',
+    ta: 'வண்டலூர் பூங்காவில் வளர்ந்தான்; குறியீடு T37. காப்பாளர்கள் அவனை "வீரன்" என்று அழைக்கின்றனர்.' },
+  { img: 'water', card: true, tag: 'FOREST DEPARTMENT FILE', tagTa: 'வனத்துறை கோப்பு',
+    en: 'Calm with his keepers. Afraid of crowds, horns and loud noise.',
+    ta: 'காப்பாளர்களிடம் அமைதியானவன். கூட்டம், ஹாரன், பெரும் சத்தம் கண்டால் பயப்படுவான்.' },
+  { img: 'snarl', night: true, tag: 'TONIGHT  ·  11:40 PM', tagTa: 'இன்றிரவு  ·  இரவு 11:40',
+    en: 'A monsoon storm brings a tree down on his enclosure fence. The alarm rings. T37 is gone.',
+    ta: 'புயலில் ஒரு மரம் கூண்டின் வேலியில் விழுந்தது. எச்சரிக்கை மணி ஒலித்தது. T37 காணவில்லை.' },
+  { img: 'water', tag: 'YOUR MISSION', tagTa: 'உங்கள் பணி',
+    en: 'He is not a man-eater. He is scared and lost. Bring Veeran home ALIVE.',
+    ta: 'அவன் ஆட்கொல்லி அல்ல; பயந்து வழிதவறியவன். வீரனை உயிருடன் வீட்டுக்குக் கொண்டு வாருங்கள்.' },
+];
+let prologIdx = 0, prologT = 0;
+function startPrologue() { reset(); state = 'prologue'; prologIdx = 0; prologT = 0; }
+function advancePrologue() {
+  if (prologT < 0.6) return; // ignore the click that opened this slide
+  prologIdx++; prologT = 0;
+  if (prologIdx >= PROLOGUE.length) startBriefing();
+  else if (PROLOGUE[prologIdx].night) sfx.thunder(0.6);
+}
+function drawPrologue(now) {
+  const st = PROLOGUE[prologIdx], t = prologT, k = VH / 720, p = photo(st.img);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, VH);
+  ctx.globalAlpha = clamp(t * 1.5, 0, 1);
+  if (st.card) { // dossier on top of a dark, blurred photo
+    if (p) { ctx.save(); ctx.filter = 'blur(14px) brightness(0.35)'; drawCover(p, -40, -40, VW + 80, VH + 80); ctx.restore(); }
+    const cw = Math.min(VW - 60, 820 * k), ch = 360 * k, cx = VW / 2 - cw / 2, cy = VH / 2 - ch / 2 - 50 * k;
+    ctx.fillStyle = '#f3ead2'; ctx.fillRect(cx, cy, cw, ch);
+    ctx.fillStyle = '#2e5d32'; ctx.fillRect(cx, cy, cw, 44 * k);
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(20 * k)}px ${FONT}`;
+    ctx.fillText('TAMIL NADU FOREST DEPARTMENT  ·  ANIMAL FILE', cx + 18 * k, cy + 29 * k);
+    const ps = ch - 74 * k;
+    if (p) { ctx.save(); ctx.beginPath(); ctx.rect(cx + 18 * k, cy + 58 * k, ps, ps); ctx.clip(); drawCover(p, cx + 18 * k - ps * 0.35, cy + 58 * k - ps * 0.1, ps * 1.7, ps * 1.2); ctx.restore(); }
+    ctx.strokeStyle = '#5d4a2a'; ctx.lineWidth = 2; ctx.strokeRect(cx + 18 * k, cy + 58 * k, ps, ps);
+    const fx = cx + 40 * k + ps;
+    TIGER_FILE.forEach(([key, val], i) => {
+      const fy = cy + 86 * k + i * 37 * k;
+      ctx.fillStyle = '#7a6440'; ctx.font = `bold ${Math.round(14 * k)}px ${FONT}`; ctx.fillText(key, fx, fy);
+      ctx.fillStyle = '#1b1b1b'; ctx.font = `bold ${Math.round((i === 0 ? 26 : 19) * k)}px ${FONT}`; ctx.fillText(val, fx + 110 * k, fy + (i === 0 ? 4 * k : 0));
+    });
+    ctx.save(); ctx.translate(cx + cw - 100 * k, cy + 100 * k); ctx.rotate(-0.18); // rubber stamp
+    ctx.strokeStyle = 'rgba(198,40,40,0.85)'; ctx.lineWidth = 4; ctx.strokeRect(-80 * k, -26 * k, 160 * k, 52 * k);
+    ctx.fillStyle = 'rgba(198,40,40,0.85)'; ctx.font = `900 ${Math.round(24 * k)}px ${FONT}`;
+    ctx.fillText('ESCAPED', -ctx.measureText('ESCAPED').width / 2, 9 * k); ctx.restore();
+  } else if (p) {
+    drawCover(p, 0, 0, VW, VH, 1.04 + t * 0.012); // slow push-in
+    if (st.night) { // storm: dark blue grade, rain and a lightning flash
+      ctx.fillStyle = 'rgba(0,12,40,0.62)'; ctx.fillRect(0, 0, VW, VH);
+      ctx.strokeStyle = 'rgba(190,210,255,0.35)'; ctx.lineWidth = 1.5; ctx.beginPath();
+      for (let i = 0; i < 160; i++) {
+        const rx = (i * 97.3 + now * 90) % (VW + 100) - 50, ry = (i * 53.7 + now * 900) % VH;
+        ctx.moveTo(rx, ry); ctx.lineTo(rx - 8, ry + 26);
+      }
+      ctx.stroke();
+      const fl = t > 0.6 && t < 0.9 ? 0.55 : t > 1.0 && t < 1.1 ? 0.35 : 0;
+      if (fl) { ctx.fillStyle = `rgba(230,240,255,${fl})`; ctx.fillRect(0, 0, VW, VH); }
+    }
+  }
+  ctx.globalAlpha = 1;
+  // chapter tag above the caption
+  ctx.globalAlpha = clamp(t * 2 - 0.4, 0, 1);
+  ctx.font = `bold ${Math.round(18 * k)}px ${FONT}`;
+  const tw = ctx.measureText(st.tag).width;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(VW / 2 - tw / 2 - 16, VH - 210 * k, tw + 32, 60 * k);
+  ctx.fillStyle = '#ff9800'; ctx.fillText(st.tag, VW / 2 - tw / 2, VH - 188 * k);
+  ctx.font = `${Math.round(15 * k)}px ${FONT}`; ctx.fillStyle = '#ffe0b2';
+  ctx.fillText(st.tagTa, VW / 2 - ctx.measureText(st.tagTa).width / 2, VH - 160 * k);
+  ctx.globalAlpha = 1;
+  caption(st.en, st.ta, t - 0.3);
+  // header: chapter name and progress dots
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(20, 20, 250, 34);
+  ctx.fillStyle = '#ffcc80'; ctx.font = `bold 15px ${FONT}`; ctx.fillText('PROLOGUE  ·  முன்கதை', 32, 43);
+  PROLOGUE.forEach((_, i) => { ctx.fillStyle = i === prologIdx ? '#ff9800' : 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.arc(32 + i * 16, 70, 5, 0, Math.PI * 2); ctx.fill(); });
+  if (!touchMode) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(VW - 300, 20, 280, 30); ctx.fillStyle = '#ccc'; ctx.font = `13px ${FONT}`; ctx.fillText('ENTER / click — next    ESC — skip', VW - 288, 40); }
+  else rectButton(MENU_BTNS.skip(), 'SKIP');
+}
+// Photo card of the escaped tiger shown during the press meet, like a TV news inset.
+function drawTigerCard() {
+  const p = photo('water'); if (!p) return;
+  const k = VH / 720, w = 230 * k, ph = 140 * k, x = VW - w - 30, y = 104 * k;
+  if (x < VW * 0.62) return; // not enough room on very narrow screens
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x + 5, y + 5, w, ph + 58 * k);
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, ph); ctx.clip(); drawCover(p, x - w * 0.25, y - ph * 0.08, w * 1.5, ph * 1.4); ctx.restore();
+  ctx.fillStyle = '#d50000'; ctx.fillRect(x, y + ph, w, 30 * k);
+  ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(15 * k)}px ${FONT}`; ctx.fillText('ESCAPED: TIGER T37', x + 10 * k, y + ph + 21 * k);
+  ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.fillRect(x, y + ph + 30 * k, w, 28 * k);
+  ctx.fillStyle = '#ffe082'; ctx.font = `bold ${Math.round(13 * k)}px ${FONT}`; ctx.fillText('"Veeran"  ·  வீரன்  ·  7 yrs  ·  210 kg', x + 10 * k, y + ph + 49 * k);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, ph + 58 * k);
+}
 function drawCageTruck(x, y, s, withTiger = true) { // top-down forest department truck with the sleeping tiger in a cage
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(-86, -30, 180, 66);
@@ -2410,13 +2535,14 @@ function drawJeep(x, y, s, flashOn) {
 function creditsLen() { return 26; }
 const CREDITS = [
   ['OPERATION VANDALUR', 40, '#ff9800'], ['TIGER ESCAPE', 30, '#fff'], ['ஆபரேஷன் வண்டலூர் — புலி தப்பியது!', 22, '#ffd5d5'], ['', 30],
-  ['The tiger is home. Nobody was hurt.', 22, '#c8e6c9'], ['புலி வீடு திரும்பியது. யாருக்கும் தீங்கு இல்லை.', 18, '#c8e6c9'], ['', 30],
+  ['T37 "Veeran" is home. Nobody was hurt.', 22, '#c8e6c9'], ['வீரன் வீடு திரும்பினான். யாருக்கும் தீங்கு இல்லை.', 18, '#c8e6c9'], ['', 30],
   ['MISSIONS', 18, '#ffcc80'],
   ...LEVELS.map((lv, i) => [`${i + 1}. ${lv.name}`, 17, '#ddd', i]),
   ['', 30],
   ['FOREST DEPARTMENT  ·  POLICE  ·  VETERINARY TEAM', 16, '#ffcc80'], ['and every villager who stayed calm', 16, '#bbb'], ['', 30],
+  ['Tiger photos: Wikimedia Commons (CC0 / public domain)', 14, '#bbb'], ['', 30],
   ['ENDLESS MODE is waiting on the level menu', 20, '#80deea'], ['Can you beat your best score?', 16, '#bbb'], ['', 30],
-  ['Fan-made game. Not affiliated with or endorsed by the Government of Tamil Nadu or any person named in it.', 13, '#888'],
+  ['Fan-made game. Not affiliated with or endorsed by the Government of Tamil Nadu or any person named in it.', 13, '#ccc'],
   ['', 20], ['THANK YOU FOR PLAYING!', 30, '#ffd54f'], ['நன்றி!', 24, '#ffd54f'],
 ];
 function drawEnding(now) {
@@ -2464,6 +2590,10 @@ function drawEnding(now) {
       ctx.fillStyle = '#c2a56b'; ctx.beginPath(); ctx.arc(vx, vy, 7 * k, 0, Math.PI * 2); ctx.fill();
       if (t > 7.5) { ctx.strokeStyle = '#a0662f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(vx + 8, vy - 8); ctx.lineTo(vx + 16, vy - 22 - Math.sin(now * 10 + i) * 5); ctx.stroke(); } // waving
     });
+    const zp = photo('zoo'), fade = clamp((t - 7.6) / 1.2, 0, 1);
+    if (zp && fade > 0) {
+      ctx.globalAlpha = fade; drawCover(zp, 0, 0, VW, VH, 1 + (t - 7.6) * 0.015); ctx.globalAlpha = 1;
+    }
     caption('Back home, safe and unharmed.', 'வீடு திரும்பியது — பத்திரமாக, காயமின்றி.', t - 0.5);
   } else if (sc === 2) { // state ceremony with confetti
     const bg = ctx.createLinearGradient(0, 0, 0, VH);
@@ -2473,6 +2603,19 @@ function drawEnding(now) {
     ctx.fillStyle = '#5d3a1a'; ctx.fillRect(0, VH * 0.75, VW, VH * 0.25);
     centerText('STATE HONOURS THE FOREST OFFICER', 70, 30, '#ffd54f');
     centerText('வன அதிகாரிக்கு அரசு கௌரவம்', 104, 20, '#ffe0b2');
+    const sp = photo('water');
+    if (sp) { // stage screen behind the podium showing Veeran
+      const sw = Math.min(440 * k, VW * 0.36, 450), sh = sw * 0.58, sx = VW / 2 - sw / 2, sy = 130; // clear of the title and the CM's speech bubble
+      ctx.fillStyle = '#111'; ctx.fillRect(sx - 10, sy - 10, sw + 20, sh + 20);
+      ctx.save(); ctx.beginPath(); ctx.rect(sx, sy, sw, sh); ctx.clip();
+      drawCover(sp, sx, sy, sw, sh, 1.05 + t * 0.008); ctx.restore();
+      ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 3; ctx.strokeRect(sx - 10, sy - 10, sw + 20, sh + 20);
+      ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(sx, sy + sh - 38 * k, sw, 38 * k);
+      const l1 = 'T37 "VEERAN"  ·  SAFE AT HOME';
+      ctx.fillStyle = '#ffd54f'; ctx.font = `bold ${Math.round(17 * k)}px ${FONT}`;
+      ctx.fillText(l1, sx + sw / 2 - ctx.measureText(l1).width / 2, sy + sh - 13 * k);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(sx - 10, sy + sh + 10, sw + 20, 8); // screen shadow
+    }
     drawMedalCeremony(endStars);
     if (confetti.length < 160) for (let i = 0; i < 4; i++) confetti.push({ x: Math.random() * VW, y: -10, vy: 60 + Math.random() * 80, c: ['#ffd54f', '#e53935', '#43a047', '#1e88e5', '#fff'][i % 5], r: Math.random() * 6, born: endT });
     for (const c of confetti) {
@@ -2484,7 +2627,16 @@ function drawEnding(now) {
     caption(`The ${['', 'bronze', 'silver', 'gold'][endStars]} medal for the officer who brought the tiger home.`, `புலியைப் பத்திரமாக மீட்ட அதிகாரிக்கு ${['', 'வெண்கல', 'வெள்ளி', 'தங்க'][endStars]}ப் பதக்கம்.`, t - 0.5);
   } else { // scrolling credits
     ctx.fillStyle = '#060a12'; ctx.fillRect(0, 0, VW, VH);
-    drawTigerAt(VW * 0.82, VH * 0.55, 0.5, 2.2 * k, true);
+    // Veeran's story in real photos, crossfading slowly behind the text
+    const shots = ['cub', 'water', 'zoo', 'sleeping'].map(photo).filter(Boolean);
+    if (shots.length) {
+      const per = creditsLen() / shots.length, i = Math.min(Math.floor(t / per), shots.length - 1), lt = t - i * per;
+      drawCover(shots[i], 0, 0, VW, VH, 1.03 + lt * 0.006);
+      if (i + 1 < shots.length && lt > per - 1.5) {
+        ctx.globalAlpha = (lt - (per - 1.5)) / 1.5; drawCover(shots[i + 1], 0, 0, VW, VH, 1.03); ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(0, 0, VW, VH);
+    } else drawTigerAt(VW * 0.82, VH * 0.55, 0.5, 2.2 * k, true);
     let y = VH + 40 - Math.min(t, creditsLen()) * ((CREDITS.length * 40 + VH * 0.3) / creditsLen());
     for (const [txt, size, color, li] of CREDITS) {
       if (txt && y > -40 && y < VH + 40) {
@@ -2667,11 +2819,19 @@ function drawInset(st, x, y, w, h, now) {
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
   if (st.inset === 'capture') {
     const z = 1 + bulT * 0.02; // slow push-in
-    ctx.drawImage(shotCv, x + w / 2 - w * z / 2, y + h / 2 - h * z / 2, w * z, h * z);
+    const p = photo(st.tag === 'MISSION COMPLETE' ? 'zoo' : 'sleeping');
+    if (p) drawCover(p, x + w / 2 - w * z / 2, y + h / 2 - h * z / 2, w * z, h * z);
+    else ctx.drawImage(shotCv, x + w / 2 - w * z / 2, y + h / 2 - h * z / 2, w * z, h * z);
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x + 10, y + 10, 150, 24);
     ctx.fillStyle = '#fff'; ctx.font = `bold 13px ${FONT}`; ctx.fillText('FIELD FOOTAGE', x + 18, y + 27);
   } else if (st.inset === 'cctv') {
     ctx.fillStyle = '#0e1a10'; ctx.fillRect(x, y, w, h);
+    const p = photo('snarl');
+    if (p) { // real tiger photo turned into green night-vision footage, slowly panning
+      drawCover(p, x - bulT * 4, y, w * 1.12, h * 1.12);
+      ctx.globalCompositeOperation = 'color'; ctx.fillStyle = '#3cff5a'; ctx.fillRect(x, y, w, h);
+      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(0,25,0,0.3)'; ctx.fillRect(x, y, w, h);
+    } else {
     // grainy night-vision scene with a tiger silhouette crossing
     ctx.fillStyle = '#1d3320'; for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.arc(x + w * (i * 0.17 + 0.05), y + h * (0.25 + (i % 3) * 0.25), 40 + (i % 2) * 22, 0, Math.PI * 2); ctx.fill(); }
     const tx = x + ((now * 60) % (w + 200)) - 100, ty = y + h * 0.62;
@@ -2683,6 +2843,7 @@ function drawInset(st, x, y, w, h, now) {
     ctx.lineWidth = 7; ctx.beginPath();
     for (const [lx, d] of [[-38, g], [-26, -g], [30, -g], [42, g]]) { ctx.moveTo(tx + lx, ty + 8); ctx.lineTo(tx + lx + d, ty + 34); }
     ctx.stroke();
+    }
     for (let i = 0; i < 500; i++) { ctx.fillStyle = `rgba(160,255,160,${Math.random() * 0.12})`; ctx.fillRect(x + Math.random() * w, y + Math.random() * h, 2, 2); }
     ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let sy = y; sy < y + h; sy += 4) ctx.fillRect(x, sy, w, 2);
     ctx.fillStyle = 'rgba(120,255,120,0.12)'; ctx.fillRect(x, y, w, h);
@@ -3246,6 +3407,65 @@ function drawCMPhotoFrame(baseY, now) {
   ctx.fillStyle = '#fff'; ctx.font = `bold 15px ${FONT}`; ctx.fillText('● LIVE  நேரலை', x + 18, y + 31);
 }
 
+// Lose screen: tilted case photo of T37 with a red stamp that depends on what went wrong.
+function drawLoseCard(x, y) {
+  const harmed = /Overdose|vehicle|train/.test(endReason);
+  const p = photo(harmed ? 'sleeping' : 'snarl'); if (!p) return;
+  const w = 210, ph = 170, h = ph + 62;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(0.06);
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(-w / 2 + 6, -h / 2 + 8, w, h); // shadow
+  ctx.fillStyle = '#f4f1ea'; ctx.fillRect(-w / 2, -h / 2, w, h); // polaroid frame
+  ctx.save(); ctx.beginPath(); ctx.rect(-w / 2 + 10, -h / 2 + 10, w - 20, ph - 10); ctx.clip();
+  drawCover(p, -w / 2 + 10, -h / 2 + 10, w - 20, ph - 10, 1.15);
+  ctx.fillStyle = 'rgba(80,0,0,0.18)'; ctx.fillRect(-w / 2, -h / 2, w, h);
+  ctx.restore();
+  ctx.fillStyle = '#222'; ctx.font = `bold 16px ${FONT}`;
+  const l1 = 'T37 "VEERAN"'; ctx.fillText(l1, -ctx.measureText(l1).width / 2, h / 2 - 30);
+  ctx.fillStyle = '#666'; ctx.font = `12px ${FONT}`;
+  const l2 = harmed ? 'Rushed to the vet hospital' : 'Last seen: ' + L.name; ctx.fillText(l2, -ctx.measureText(l2).width / 2, h / 2 - 12);
+  ctx.rotate(-0.28); // rubber stamp across the photo
+  const st = harmed ? 'CRITICAL' : 'STILL ON THE LOOSE';
+  ctx.font = `900 ${harmed ? 30 : 20}px ${FONT}`; const sw = ctx.measureText(st).width + 24;
+  ctx.fillStyle = 'rgba(255,248,240,0.82)'; ctx.fillRect(-sw / 2, -40, sw, 44);
+  ctx.strokeStyle = '#c62828'; ctx.lineWidth = 4; ctx.strokeRect(-sw / 2, -40, sw, 44);
+  ctx.fillStyle = '#c62828'; ctx.fillText(st, -sw / 2 + 12, harmed ? -7 : -11);
+  ctx.restore();
+}
+// Big medal with Veeran's real face inside a gold / silver / bronze rim, hanging from a ribbon.
+function drawPhotoMedal(x, y, r, stars) {
+  const p = photo('water'); if (!p) return;
+  const col = stars === 3 ? ['#fff3b0', '#ffd54f', '#a87b05'] : stars === 2 ? ['#ffffff', '#d6d6d6', '#808080'] : ['#f3c39a', '#d7894a', '#7a4419'];
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(performance.now() / 700) * 0.04); // gentle swing
+  ctx.fillStyle = '#c62828'; // ribbon straps
+  ctx.beginPath(); ctx.moveTo(-r * 0.95, -r * 2.1); ctx.lineTo(-r * 0.35, -r * 2.1); ctx.lineTo(r * 0.15, -r * 0.8); ctx.lineTo(-r * 0.35, -r * 0.8); ctx.fill();
+  ctx.fillStyle = '#1565c0';
+  ctx.beginPath(); ctx.moveTo(r * 0.95, -r * 2.1); ctx.lineTo(r * 0.35, -r * 2.1); ctx.lineTo(-r * 0.15, -r * 0.8); ctx.lineTo(r * 0.35, -r * 0.8); ctx.fill();
+  ctx.fillStyle = col[1]; ctx.fillRect(-r * 0.22, -r * 1.06, r * 0.44, r * 0.2); // clasp
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.arc(4, 6, r, 0, Math.PI * 2); ctx.fill(); // shadow
+  const rim = ctx.createLinearGradient(-r, -r, r, r);
+  rim.addColorStop(0, col[0]); rim.addColorStop(0.5, col[1]); rim.addColorStop(1, col[2]);
+  ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = col[2]; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r - 4, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 24; i++) { // milled edge
+    const a = i / 24 * Math.PI * 2;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * (r - 1), Math.sin(a) * (r - 1)); ctx.lineTo(Math.cos(a) * (r - 6), Math.sin(a) * (r - 6)); ctx.stroke();
+  }
+  const ir = r - 11; // photo of Veeran's face, cropped from the water photo
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, ir, 0, Math.PI * 2); ctx.clip();
+  const rs = p.height * 0.23, fx = p.width * 0.575, fy = p.height * 0.52;
+  ctx.drawImage(p, fx - rs, fy - rs, rs * 2, rs * 2, -ir, -ir, ir * 2, ir * 2);
+  const shine = ctx.createLinearGradient(-ir, -ir, ir, ir);
+  shine.addColorStop(0, 'rgba(255,255,255,0.35)'); shine.addColorStop(0.45, 'rgba(255,255,255,0)'); shine.addColorStop(1, 'rgba(0,0,0,0.25)');
+  ctx.fillStyle = shine; ctx.fillRect(-ir, -ir, ir * 2, ir * 2);
+  ctx.restore();
+  ctx.strokeStyle = col[2]; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, ir, 0, Math.PI * 2); ctx.stroke();
+  // name banner across the bottom of the medal
+  ctx.fillStyle = col[1]; ctx.fillRect(-r * 0.78, r * 0.62, r * 1.56, r * 0.34);
+  ctx.strokeStyle = col[2]; ctx.lineWidth = 1.5; ctx.strokeRect(-r * 0.78, r * 0.62, r * 1.56, r * 0.34);
+  ctx.fillStyle = '#2b1a00'; ctx.font = `bold ${Math.round(r * 0.22)}px ${FONT}`;
+  const nm = 'T37 VEERAN'; ctx.fillText(nm, -ctx.measureText(nm).width / 2, r * 0.86);
+  ctx.restore();
+}
 function drawMedalCeremony(stars) {
   const medal = stars === 3 ? ['GOLD', '#ffd54f', '#b8860b'] : stars === 2 ? ['SILVER', '#e0e0e0', '#9e9e9e'] : ['BRONZE', '#d7894a', '#8d5524'];
   const cx = VW / 2;
@@ -3385,6 +3605,8 @@ function tapMenu(x, y) {
     startSelected();
   } else if (state === 'briefing') {
     if (inBox(x, y, MENU_BTNS.skip())) state = 'play'; else advanceBriefing();
+  } else if (state === 'prologue') {
+    if (inBox(x, y, MENU_BTNS.skip())) startBriefing(); else advancePrologue();
   } else if (state === 'bulletin') {
     if (inBox(x, y, MENU_BTNS.skip())) endBulletin(); else advanceBulletin();
   } else if (state === 'ending') {
@@ -3706,7 +3928,12 @@ function frame(now) {
   updateAmbience(dt);
   if (state === 'title') drawTitle();
   else if (touchMode && innerHeight > innerWidth) { drawRotateHint(); requestAnimationFrame(frame); return; }
-  else if (state === 'briefing') { briefT += dt; drawBriefing(); }
+  else if (state === 'briefing') { briefT += dt; drawBriefing(); drawTigerCard(); }
+  else if (state === 'prologue') {
+    prologT += dt;
+    if (prologT > 9) advancePrologue(); // slides move on by themselves
+    if (state === 'prologue') drawPrologue(now / 1000);
+  }
   else if (state === 'ending') { endT += dt; drawEnding(now / 1000); }
   else if (state === 'bulletin') {
     bulT += dt;

@@ -1,6 +1,6 @@
 {
   "name": "Operation Vandalur: Tiger Escape",
-  "short_name": "Vandalur",
+  "short_name": "Operation Vandalur",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
