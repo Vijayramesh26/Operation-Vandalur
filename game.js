@@ -3303,7 +3303,8 @@ document.addEventListener('webkitfullscreenchange', onFsChange);
 // game from the home screen, so the title screen tells the player how.
 const isStandalone = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 const el0 = document.documentElement;
-const needsHomeScreen = isMobile && !isStandalone && !(el0.requestFullscreen || el0.webkitRequestFullscreen);
+const isIPhone = /iPhone|iPod/.test(navigator.userAgent);
+const needsHomeScreen = isMobile && !isStandalone && (isIPhone || !(el0.requestFullscreen || el0.webkitRequestFullscreen));
 function goFullscreen() {
   const el = document.documentElement;
   if (fsEl()) return;
