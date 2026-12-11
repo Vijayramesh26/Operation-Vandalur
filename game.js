@@ -2055,8 +2055,8 @@ function drawHUD() {
   // news ticker
   ctx.fillStyle = '#b71c1c'; ctx.fillRect(0, VH - 56, VW, 56);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, VH - 56, 150, 56);
-  ctx.fillStyle = '#b71c1c'; ctx.font = `bold 15px ${FONT}`;
-  ctx.fillText('BREAKING', 30, VH - 34); ctx.fillText('செய்தி', 45, VH - 14);
+  ctx.fillStyle = '#b71c1c'; ctx.font = `bold 14px ${FONT}`;
+  ctx.fillText('BREAKING NEWS', 16, VH - 34); ctx.font = `bold 13px ${FONT}`; ctx.fillText('முக்கியச் செய்தி', 16, VH - 14);
   const n = news[news.length - 1];
   if (n) {
     ctx.save(); ctx.beginPath(); ctx.rect(150, VH - 56, VW - 150, 56); ctx.clip();
@@ -2744,7 +2744,8 @@ function drawBulletin(now) {
   });
   // top graphics: LIVE, clock, channel bug
   ctx.fillStyle = '#d50000'; ctx.fillRect(24, 24, 92, 34);
-  ctx.fillStyle = Math.floor(now * 1.5) % 2 ? '#fff' : '#ffcdd2'; ctx.font = `bold 18px ${FONT}`; ctx.fillText('● LIVE', 34, 48);
+  ctx.fillStyle = Math.floor(now * 1.5) % 2 ? '#fff' : '#ffcdd2'; ctx.font = `bold 15px ${FONT}`; ctx.fillText('● LIVE', 34, 40);
+  ctx.font = `bold 12px ${FONT}`; ctx.fillText('நேரலை', 48, 54);
   const d = new Date(), clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(116, 24, 290, 34);
   ctx.fillStyle = '#fff'; ctx.font = `bold 15px ${FONT}`; ctx.fillText(`CHENNAI  |  NEWS BULLETIN  ${clock}`, 126, 47);
@@ -3094,7 +3095,7 @@ function drawBriefing() {
 }
 
 // Live TV-news style press meet built around the CM photo.
-const PRESS_MICS = [['#c62828', 'VETRI'], ['#1565c0', 'TN LIVE'], ['#f9a825', '24x7'], ['#2e7d32', 'TV ONE'], ['#6a1b9a', 'FM'], ['#00838f', 'NEWS 7']];
+const PRESS_MICS = [['#c62828', 'VETRI', 'வெற்றி'], ['#1565c0', 'TN LIVE'], ['#f9a825', '24x7'], ['#2e7d32', 'TV ONE'], ['#6a1b9a', 'FM'], ['#00838f', 'NEWS 7']];
 let pmFlashPrev = [];
 function outlinedText(text, x, y, size, color, bold = true) {
   ctx.font = `${bold ? 'bold ' : ''}${size}px ${FONT}`;
@@ -3126,7 +3127,7 @@ function drawPressMeetPhoto(now) {
   ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
 
   // microphone cluster on the desk in front of the CM
-  PRESS_MICS.forEach(([c, label], i) => {
+  PRESS_MICS.forEach(([c, label, ta], i) => {
     const off = (i - (PRESS_MICS.length - 1) / 2);
     const hx = VW / 2 + off * 64 * k, hy = VH * 0.56 + Math.abs(off) * 12 * k;
     const bx = VW / 2 + off * 90 * k, by = VH + 10;
@@ -3138,7 +3139,11 @@ function drawPressMeetPhoto(now) {
     ctx.fillStyle = c; ctx.fillRect(hx - fw / 2, hy + 18 * k, fw, fh);
     ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(hx - fw / 2, hy + 18 * k, fw, fh * 0.4);
     ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(11 * k)}px ${FONT}`;
-    ctx.fillText(label, hx - ctx.measureText(label).width / 2, hy + 18 * k + fh * 0.65);
+    if (ta) {
+      ctx.fillText(label, hx - ctx.measureText(label).width / 2, hy + 18 * k + fh * 0.42);
+      ctx.fillStyle = '#ffd600'; ctx.font = `bold ${Math.round(9 * k)}px ${FONT}`;
+      ctx.fillText(ta, hx - ctx.measureText(ta).width / 2, hy + 18 * k + fh * 0.85);
+    } else ctx.fillText(label, hx - ctx.measureText(label).width / 2, hy + 18 * k + fh * 0.65);
     // mic head with grille
     const mg = ctx.createRadialGradient(hx - 5 * k, hy - 6 * k, 1, hx, hy, 20 * k);
     mg.addColorStop(0, '#6a6a6a'); mg.addColorStop(0.5, '#222'); mg.addColorStop(1, '#050505');
@@ -3172,7 +3177,8 @@ function drawPressMeetPhoto(now) {
 
   // broadcast graphics: LIVE badge, location, clock, channel logo, level
   ctx.fillStyle = '#d50000'; ctx.fillRect(24, 24, 92, 34);
-  ctx.fillStyle = Math.floor(now * 1.5) % 2 ? '#fff' : '#ffcdd2'; ctx.font = `bold 18px ${FONT}`; ctx.fillText('● LIVE', 34, 48);
+  ctx.fillStyle = Math.floor(now * 1.5) % 2 ? '#fff' : '#ffcdd2'; ctx.font = `bold 15px ${FONT}`; ctx.fillText('● LIVE', 34, 40);
+  ctx.font = `bold 12px ${FONT}`; ctx.fillText('நேரலை', 48, 54);
   ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(116, 24, 230, 34);
   const d = new Date(), clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   ctx.fillStyle = '#fff'; ctx.font = `bold 15px ${FONT}`; ctx.fillText(`CHENNAI  |  PRESS MEET  ${clock}`, 126, 47);
@@ -3209,7 +3215,8 @@ function drawPressMeetPhoto(now) {
   // breaking news bar
   const by2 = VH - 64;
   ctx.fillStyle = '#d50000'; ctx.fillRect(0, by2, 190, 54);
-  ctx.fillStyle = '#fff'; ctx.font = `bold 17px ${FONT}`; ctx.fillText('BREAKING', 22, by2 + 23); ctx.fillText('NEWS', 22, by2 + 44);
+  ctx.fillStyle = '#fff'; ctx.font = `bold 16px ${FONT}`; ctx.fillText('BREAKING NEWS', 22, by2 + 23);
+  ctx.fillStyle = '#ffd600'; ctx.font = `bold 15px ${FONT}`; ctx.fillText('முக்கியச் செய்தி', 22, by2 + 45);
   ctx.fillStyle = '#ffd600'; ctx.fillRect(190, by2, VW - 190, 54);
   const [nEn, nTa] = L.news[0];
   ctx.fillStyle = '#111'; ctx.font = `bold ${fitFont(nEn, 18, VW - 230, true)}px ${FONT}`; ctx.fillText(nEn, 206, by2 + 23);
@@ -3229,8 +3236,8 @@ function drawCMPhotoFrame(baseY, now) {
   drawCover(cmPhoto, x, y, w, h, 1 + Math.sin(now * 0.3) * 0.02); // slow broadcast-style zoom
   ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 3; ctx.strokeRect(x - 8, y - 8, w + 16, h + 16);
   // LIVE badge
-  ctx.fillStyle = '#d50000'; ctx.fillRect(x + 12, y + 12, 70, 26);
-  ctx.fillStyle = '#fff'; ctx.font = `bold 15px ${FONT}`; ctx.fillText('● LIVE', x + 18, y + 31);
+  ctx.fillStyle = '#d50000'; ctx.fillRect(x + 12, y + 12, 130, 26);
+  ctx.fillStyle = '#fff'; ctx.font = `bold 15px ${FONT}`; ctx.fillText('● LIVE  நேரலை', x + 18, y + 31);
 }
 
 function drawMedalCeremony(stars) {
@@ -3278,6 +3285,25 @@ function drawMedalCeremony(stars) {
 
 // ---------- touch controls (mobile) ----------
 let touchMode = false, lastAimT = -99, triedFullscreen = false;
+// Fullscreen needs a user gesture, and touchstart does not count as one in
+// Chrome, so it is requested from pointerup/keydown. On phones it is asked for
+// again after every exit; on desktop only once.
+const isMobile = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+function goFullscreen() {
+  const el = document.documentElement;
+  if (document.fullscreenElement || document.webkitFullscreenElement) return;
+  if (!isMobile && triedFullscreen) return;
+  triedFullscreen = true;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) return;
+  try {
+    const p = req.call(el, { navigationUI: 'hide' });
+    const lock = () => screen.orientation?.lock?.('landscape').catch(() => {});
+    if (p && p.then) p.then(lock).catch(() => {}); else lock();
+  } catch (e) {}
+}
+addEventListener('pointerup', goFullscreen);
+addEventListener('keydown', goFullscreen);
 const JOY_R = 46;
 const joy = { id: null, cx: 0, cy: 0, x: 0, y: 0 };
 const touchRoles = new Map();
@@ -3366,11 +3392,6 @@ function onTouchStart(e) {
   e.preventDefault();
   audio();
   touchMode = true;
-  if (!triedFullscreen) {
-    triedFullscreen = true;
-    const fs = document.documentElement.requestFullscreen;
-    if (fs) fs.call(document.documentElement).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
-  }
   for (const t of e.changedTouches) {
     const x = t.clientX * SCALE, y = t.clientY * SCALE;
     if (state !== 'play') { tapMenu(x, y); continue; }
