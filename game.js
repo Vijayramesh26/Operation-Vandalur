@@ -2255,6 +2255,12 @@ function drawTitle() {
   ctx.fillStyle = endlessSel ? '#ffe082' : '#80deea'; ctx.font = `bold 14px ${FONT}`;
   ctx.fillText(`${endlessSel ? '▶ ' : '   '}0. ENDLESS MODE`, px + 14, ey);
   ctx.font = `13px ${FONT}`; ctx.fillStyle = '#ffd54f'; ctx.fillText(`Best ${endlessBest}`, px + 212, ey);
+  if (needsHomeScreen) {
+    const msg = 'For fullscreen on iPhone: tap Share  ⬆  then "Add to Home Screen", and open the game from that icon';
+    ctx.font = `bold 15px ${FONT}`; const w = ctx.measureText(msg).width + 30;
+    ctx.fillStyle = 'rgba(255,152,0,0.92)'; ctx.fillRect(VW / 2 - w / 2, VH - 78, w, 30);
+    ctx.fillStyle = '#000'; ctx.fillText(msg, VW / 2 - w / 2 + 15, VH - 58);
+  }
   centerText('Fan-made game. Not affiliated with or endorsed by the Government of Tamil Nadu or any person named in it.', VH - 30, 12, '#777');
 }
 
@@ -3284,16 +3290,24 @@ function drawMedalCeremony(stars) {
 }
 
 // ---------- touch controls (mobile) ----------
-let touchMode = false, lastAimT = -99, triedFullscreen = false;
+let touchMode = false, lastAimT = -99, fsEntered = false;
 // Fullscreen needs a user gesture, and touchstart does not count as one in
 // Chrome, so it is requested from pointerup/keydown. On phones it is asked for
-// again after every exit; on desktop only once.
+// again after every exit; on desktop it stops once fullscreen has been entered.
 const isMobile = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+const onFsChange = () => { if (fsEl()) fsEntered = true; };
+document.addEventListener('fullscreenchange', onFsChange);
+document.addEventListener('webkitfullscreenchange', onFsChange);
+// iPhone Safari has no fullscreen API for pages: the only way is to open the
+// game from the home screen, so the title screen tells the player how.
+const isStandalone = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+const el0 = document.documentElement;
+const needsHomeScreen = isMobile && !isStandalone && !(el0.requestFullscreen || el0.webkitRequestFullscreen);
 function goFullscreen() {
   const el = document.documentElement;
-  if (document.fullscreenElement || document.webkitFullscreenElement) return;
-  if (!isMobile && triedFullscreen) return;
-  triedFullscreen = true;
+  if (fsEl()) return;
+  if (!isMobile && fsEntered) return;
   const req = el.requestFullscreen || el.webkitRequestFullscreen;
   if (!req) return;
   try {
