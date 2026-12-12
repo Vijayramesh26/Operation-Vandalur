@@ -12,6 +12,8 @@ It runs in any modern browser on desktop and mobile and needs no install. On And
 
 ## How to play
 
+Enter your name when you start: you play as **Forest Officer *your name***, and the CM, the news and the medal ceremony will use it. Change it any time on the title screen (tap your name, or press **O**).
+
 1. **Track:** follow the pugmarks. Your heartbeat speeds up when the tiger is near. Use the drone to scan.
 2. **Protect:** send villagers to the yellow evacuation bus. If panic reaches 100%, the mission fails.
 3. **Contain:** place police barricades to block the tiger and stop traffic.
@@ -52,8 +54,8 @@ It runs in any modern browser on desktop and mobile and needs no install. On And
 | Control | Action |
 |---|---|
 | Left side | Drag your thumb to move (push far to run) |
-| Tap right side | Aim and fire a dart |
-| FIRE / DOSE / ACT | Fire / change dose / evacuate or capture |
+| Touch right side | Turn and aim (hold and drag to look around) — it does not fire |
+| FIRE / DOSE / ACT | Fire toward your aim / change dose / evacuate or capture |
 | BAR / DRONE | Barricade / drone scan |
 | GEAR / ⇄ | Use gear / change gear |
 | II / ? / SND | Pause / help / sound |

@@ -26,8 +26,40 @@ for (const n of ['water', 'sleeping', 'snarl', 'zoo', 'cub']) {
   const im = new Image(); im.onload = () => { im.ok = true; }; im.src = `assets/photos/tiger-${n}.jpg`; PHOTOS[n] = im;
 }
 const photo = n => (PHOTOS[n].ok ? PHOTOS[n] : null);
+// The player's name as the forest officer, asked once and kept in localStorage.
+let officerName = '';
+try { officerName = localStorage.getItem('tigerOfficer') || ''; } catch (e) { /* storage blocked */ }
+const OFFICER = () => (officerName ? `Officer ${officerName}` : 'the officer');
+const named = s => (officerName ? s.replace(/\b[Oo]fficer([,!.])/g, `Officer ${officerName}$1`) : s);
+let nameBox = null;
+function askName(then) {
+  if (nameBox) return;
+  nameBox = document.createElement('div');
+  nameBox.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);z-index:20;font-family:"Noto Sans Tamil",sans-serif';
+  nameBox.innerHTML = `<form style="background:#10200c;border:2px solid #d4af37;padding:22px 26px;max-width:90vw;color:#fff;text-align:center">
+    <div style="color:#ff9800;font-weight:bold;font-size:20px">FOREST OFFICER</div>
+    <div style="color:#ffd5d5;font-size:15px;margin:4px 0 14px">உங்கள் பெயர் என்ன, அதிகாரி?</div>
+    <div style="font-size:15px;margin-bottom:10px">Enter your name</div>
+    <input maxlength="16" autocomplete="off" style="font-size:20px;padding:8px 10px;width:230px;max-width:70vw;border:2px solid #ff9800;background:#fff;color:#111">
+    <div style="margin-top:14px"><button style="font-size:17px;font-weight:bold;padding:8px 26px;background:#ff9800;border:0;color:#111;cursor:pointer">OK</button></div></form>`;
+  const form = nameBox.querySelector('form'), input = nameBox.querySelector('input');
+  input.value = officerName;
+  const close = () => { nameBox.remove(); nameBox = null; if (then) then(); };
+  form.onsubmit = e => {
+    e.preventDefault();
+    officerName = input.value.replace(/[^\p{L}\p{M} .'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+    try { localStorage.setItem('tigerOfficer', officerName); } catch (err) { /* storage blocked */ }
+    close();
+  };
+  input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') close(); };
+  document.body.appendChild(nameBox);
+  setTimeout(() => input.focus(), 50);
+}
+const OFFICER_BTN = () => ({ x: VW - 290, y: 18, w: 270, h: 38 });
 const DOSES = [null, { name: 'LOW', amt: 25 }, { name: 'MED', amt: 45 }, { name: 'HIGH', amt: 70 }];
 const SLEEP_AT = 100;
+const EDGE = 110; // the tiger never goes closer than this to the edge of the map
+const OUT = 450; // scenery drawn beyond the map edge (nobody can walk there)
 const OVERDOSE_AT = 150;
 const MAX_BARRICADES = 4;
 
@@ -361,7 +393,7 @@ function inRect(p, r, pad = 0) {
 }
 
 // ---------- map ----------
-let trees = [], huts = [], palms = [], lamps = [], teaLayers = [];
+let trees = [], huts = [], palms = [], lamps = [], teaLayers = [], outerTrees = [];
 function buildMap() {
   const R = rng(L.seed || 2026 + levelIdx * 101);
   const blocked = (p, pad) => (ZOO && inRect(p, ZOO, pad)) || LAKES.some(l => dist(p, l) < l.r + pad) ||
@@ -394,6 +426,16 @@ function buildMap() {
     if (dist(t, L.start) < 120 || dist(t, L.tigerStart) < 80) continue;
     if (trees.some(o => dist(o, t) < o.r + t.r + 10)) continue;
     trees.push(t);
+  }
+  // scenery forest beyond the map edge: looks like the jungle goes on, but it is out of bounds
+  outerTrees = [];
+  const onRoad = (x, y) => ROADS.some(r => { const e = roadExt(r); return x > e.x - 30 && x < e.x + e.w + 30 && y > e.y - 30 && y < e.y + e.h + 30; })
+    || (RAIL && y > RAIL.y - 30 && y < RAIL.y + RAIL.h + 30);
+  for (let gx = -OUT; gx < WORLD.w + OUT; gx += 90) for (let gy = -OUT; gy < WORLD.h + OUT; gy += 90) {
+    const t = { x: gx + R() * 70, y: gy + R() * 70, r: 18 + R() * 18 };
+    if (t.x > -t.r && t.x < WORLD.w + t.r && t.y > -t.r && t.y < WORLD.h + t.r) continue; // inside the map
+    if ((SEA && t.x > SEA.x - 40) || onRoad(t.x, t.y)) continue;
+    outerTrees.push(t);
   }
   // street lights along both sides of each road
   lamps = [];
@@ -526,6 +568,7 @@ function once(key, en, ta) { if (!flags[key]) { flags[key] = true; pushNews(en, 
 const keys = {};
 const mouse = { x: 0, y: 0 };
 addEventListener('keydown', e => {
+  if (nameBox) return;
   keys[e.code] = true;
   audio();
   if (e.code === 'KeyM') muted = !muted;
@@ -545,6 +588,7 @@ addEventListener('keydown', e => {
     const n = e.code.startsWith('Digit') ? +e.code.slice(5) : 0;
     if (n >= 1 && n <= unlocked) { loadLevel(n - 1); endlessSel = false; }
     else if (e.code === 'Digit0') endlessSel = true;
+    else if (e.code === 'KeyO') askName();
     else if (e.code === 'Enter' || e.code === 'Space') startSelected();
   }
   else if (state === 'prologue' && (e.code === 'Enter' || e.code === 'Space')) advancePrologue();
@@ -640,7 +684,7 @@ function interact() {
     try { localStorage.setItem('tigerStars', JSON.stringify(bestStars)); } catch (e) { /* storage blocked */ }
     unlocked = Math.max(unlocked, Math.min(LEVELS.length, levelIdx + 2));
     try { localStorage.setItem('tigerUnlocked', unlocked); } catch (e) { /* storage blocked */ }
-    pushNews(`CM ${CM_NAME} honours forest officer with a medal`, `வன அதிகாரிக்கு முதல்வர் ${CM_NAME_TA} பதக்கம் வழங்கினார்`);
+    pushNews(`CM ${CM_NAME} honours forest officer${officerName ? ' ' + officerName : ''} with a medal`, `வன அதிகாரிக்கு முதல்வர் ${CM_NAME_TA} பதக்கம் வழங்கினார்`);
     pushNews('Tiger safely captured and returned to Vandalur Zoo!', 'புலி பத்திரமாக பிடிபட்டு பூங்காவிற்கு திரும்பியது!');
     return;
   }
@@ -728,7 +772,11 @@ function scoreRound() {
     try { localStorage.setItem('tigerEndlessBest', endlessBest); } catch (err) { /* storage blocked */ }
   }
 }
-function startSelected() { if (endlessSel) startEndless(); else if (levelIdx === 0) startPrologue(); else startBriefing(); }
+function startSelected() {
+  if (!officerName && !askedName) { askedName = true; askName(startSelected); return; } // ask once before the first mission
+  if (endlessSel) startEndless(); else if (levelIdx === 0) startPrologue(); else startBriefing();
+}
+let askedName = false;
 function drawEndlessEnd() {
   const e = endless, y = VH / 2 - 170;
   if (state === 'win') {
@@ -864,13 +912,14 @@ function update(dt) {
   for (const p of pugmarks) p.age += dt * (L.rain ? 3 : 1); // rain washes them away
   pugmarks = pugmarks.filter(p => p.age < 70);
 
-  cam.x = clamp(player.x - VW / 2, 0, Math.max(0, WORLD.w - VW));
-  cam.y = clamp(player.y - VH / 2, 0, Math.max(0, WORLD.h - VH));
+  const cm = touchMode ? 170 : 60; // look a little past the world edge so nothing hides under the buttons
+  cam.x = clamp(player.x - VW / 2, -cm, Math.max(0, WORLD.w - VW) + cm);
+  cam.y = clamp(player.y - VH / 2, -cm, Math.max(0, WORLD.h - VH) + cm);
 
   if (dist(player, tiger) < TORCH_R && !tiger.asleep && (!tiger.lastSeen || time - tiger.lastSeen.t > 12)) at(tiger, sfx.spotted);
   if (dist(player, tiger) < TORCH_R || droneT > 0 || dogs.length) tiger.lastSeen = { x: tiger.x, y: tiger.y, t: time };
   if (dist(player, tiger) < TORCH_R && !tiger.asleep)
-    once('seen', `Officer spots the tiger near ${L.place}`, `${L.placeTa} புலி தென்பட்டது`);
+    once('seen', `${officerName ? 'Officer ' + officerName : 'Officer'} spots the tiger near ${L.place}`, `${L.placeTa} புலி தென்பட்டது`);
 
   // lose conditions
   if (panic >= 100) lose(`Panic spread through the ${L.crowdWhere || 'village'}. The mission was called off.`);
@@ -916,6 +965,7 @@ function updatePlayer(dt) {
   p.y += dy / len * sp * dt;
   p.moveSp = dx || dy ? sp : 0;
   resolve(p, 14);
+  if (touchMode && [...touchRoles.values()].includes('aim')) lastAimT = time; // holding a finger keeps the aim
   if (!touchMode || time - lastAimT < 1.2) p.face = Math.atan2(mouse.y + cam.y - p.y, mouse.x + cam.x - p.x);
   else if (dx || dy) p.face = Math.atan2(dy, dx); // on touch, face where you walk
 }
@@ -925,7 +975,7 @@ function pickRoamTarget() {
   for (let i = 0; i < 20; i++) {
     const t = R() < 0.45
       ? { x: VILLAGE.x + (R() - 0.5) * VILLAGE_R * 2.1, y: VILLAGE.y + (R() - 0.5) * VILLAGE_R * 1.8 }
-      : { x: 60 + R() * (WORLD.w - 120), y: 60 + R() * (WORLD.h - 120) };
+      : { x: EDGE + 40 + R() * (WORLD.w - EDGE * 2 - 80), y: EDGE + 40 + R() * (WORLD.h - EDGE * 2 - 80) };
     if ((L.swim || LAKES.every(l => dist(t, l) > l.r + 30)) && !BUILDINGS.some(b => inRect(t, b, 30)) && !(SEA && t.x > SEA.x - 40)) return t;
   }
   return { x: WORLD.w / 2, y: WORLD.h / 2 };
@@ -955,7 +1005,7 @@ function updateTiger(dt) {
   if (t.state !== 'charge' && dp < 90 && t.cornerT > L.corner) {
     t.state = 'charge'; t.stateT = 0.9;
     at(t, sfx.roar);
-    once('charge', 'Cornered tiger charges at officer!', 'சிக்கிய புலி அதிகாரியை தாக்க பாய்ந்தது!');
+    once('charge', `Cornered tiger charges at ${officerName ? 'Officer ' + officerName : 'officer'}!`, 'சிக்கிய புலி அதிகாரியை தாக்க பாய்ந்தது!');
   } else if (t.state === 'roam' && dp < scareR) {
     t.state = 'flee'; t.stateT = 2.5; t.fleeFrom = null;
   }
@@ -1007,6 +1057,7 @@ function updateTiger(dt) {
   t.x += ux * sp * dt;
   t.y += uy * sp * dt;
   resolve(t, 20, L.swim);
+  t.x = clamp(t.x, EDGE, WORLD.w - EDGE); t.y = clamp(t.y, EDGE, WORLD.h - EDGE); // forest boundary fence
   if (resolveBarricades(t, 20) && growlT <= 0 && dp < 400) { at(t, sfx.growl); growlT = 3; }
   const moved = Math.hypot(t.x - ox, t.y - oy);
   const blocked = moved < sp * dt * 0.4;
@@ -1227,13 +1278,18 @@ function draw(noHud = false) {
 
   TEA.forEach((t, i) => ctx.drawImage(teaLayers[i], t.x, t.y));
   if (L.sand) drawSand();
-  if (SEA) drawSea();
+  if (SEA) { // the sea carries on past the map edge
+    ctx.fillStyle = '#071c33'; ctx.fillRect(WORLD.w, -OUT, OUT, WORLD.h + OUT * 2);
+    ctx.fillStyle = '#0f3556'; ctx.fillRect(SEA.x, -OUT, WORLD.w - SEA.x, OUT); ctx.fillRect(SEA.x, WORLD.h, WORLD.w - SEA.x, OUT);
+    drawSea();
+  }
   // roads
   ctx.fillStyle = '#4a4a4a';
-  for (const r of ROADS) ctx.fillRect(r.x, r.y, r.w, r.h);
+  for (const r of ROADS) { const e = roadExt(r); ctx.fillRect(e.x, e.y, e.w, e.h); }
   ctx.strokeStyle = '#d8c25a'; ctx.setLineDash([30, 25]); ctx.lineWidth = 3;
   ctx.beginPath();
-  for (const r of ROADS) {
+  for (const r0 of ROADS) {
+    const r = roadExt(r0);
     if (r.w > r.h) { ctx.moveTo(r.x, r.y + r.h / 2); ctx.lineTo(r.x + r.w, r.y + r.h / 2); }
     else { ctx.moveTo(r.x + r.w / 2, r.y); ctx.lineTo(r.x + r.w / 2, r.y + r.h); }
   }
@@ -1291,6 +1347,7 @@ function draw(noHud = false) {
     }
   }
 
+  drawFence();
   drawBarricades();
   drawGearWorld();
   drawTiger();
@@ -1306,8 +1363,9 @@ function draw(noHud = false) {
   }
 
   for (const p of palms) drawPalm(p);
-  // trees on top (canopy cover)
-  for (const t of trees) {
+  // trees on top (canopy cover); scenery trees beyond the edge only when on screen
+  const vis = t => t.x > cam.x - 60 && t.x < cam.x + VW + 60 && t.y > cam.y - 60 && t.y < cam.y + VH + 60;
+  for (const t of [...trees, ...outerTrees.filter(vis)]) {
     ctx.fillStyle = '#1e3314'; ctx.beginPath(); ctx.arc(t.x + 3, t.y + 4, t.r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#2d5a1e'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#3c7228'; ctx.beginPath(); ctx.arc(t.x - t.r * 0.3, t.y - t.r * 0.3, t.r * 0.5, 0, Math.PI * 2); ctx.fill();
@@ -1802,13 +1860,13 @@ function drawMarsh(m) {
 
 function drawRail() {
   const { y, h } = RAIL;
-  ctx.fillStyle = '#5a5047'; ctx.fillRect(0, y, WORLD.w, h); // ballast
+  ctx.fillStyle = '#5a5047'; ctx.fillRect(-OUT, y, WORLD.w + OUT * 2, h); // ballast
   ctx.fillStyle = '#3b2a1e';
-  for (let x = 0; x < WORLD.w; x += 14) ctx.fillRect(x, y + h * 0.15, 6, h * 0.7); // sleepers
+  for (let x = -OUT; x < WORLD.w + OUT; x += 14) ctx.fillRect(x, y + h * 0.15, 6, h * 0.7); // sleepers
   ctx.strokeStyle = '#b8bcc0'; ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(0, y + h * 0.3); ctx.lineTo(WORLD.w, y + h * 0.3);
-  ctx.moveTo(0, y + h * 0.7); ctx.lineTo(WORLD.w, y + h * 0.7);
+  ctx.moveTo(-OUT, y + h * 0.3); ctx.lineTo(WORLD.w + OUT, y + h * 0.3);
+  ctx.moveTo(-OUT, y + h * 0.7); ctx.lineTo(WORLD.w + OUT, y + h * 0.7);
   ctx.stroke();
   // level-crossing signal posts with red lights when a train is near
   const warn = (train || trainT < 4) && Math.floor(time * 4) % 2;
@@ -1877,6 +1935,42 @@ function drawVehicle(v) {
   ctx.restore();
 }
 
+// A road that touches the map edge is drawn on into the scenery beyond it.
+function roadExt(r) {
+  const x0 = r.x <= 0 ? -OUT : r.x, y0 = r.y <= 0 ? -OUT : r.y;
+  const x1 = r.x + r.w >= WORLD.w ? WORLD.w + OUT : r.x + r.w, y1 = r.y + r.h >= WORLD.h ? WORLD.h + OUT : r.y + r.h;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+// Boundary fence along the map edge: wooden posts and two wire strands (stops at the sea).
+function drawFence() {
+  const xe = SEA ? SEA.x : WORLD.w, vx0 = cam.x - 40, vx1 = cam.x + VW + 40, vy0 = cam.y - 40, vy1 = cam.y + VH + 40;
+  const sides = [[0, 0, xe, 0], [0, WORLD.h, xe, WORLD.h], [0, 0, 0, WORLD.h]];
+  if (!SEA) sides.push([WORLD.w, 0, WORLD.w, WORLD.h]);
+  for (const [x0, y0, x1, y1] of sides) {
+    if (Math.max(x0, x1) < vx0 || Math.min(x0, x1) > vx1 || Math.max(y0, y1) < vy0 || Math.min(y0, y1) > vy1) continue;
+    // split the side into pieces, leaving a gap wherever a road or the railway crosses it
+    const len = Math.hypot(x1 - x0, y1 - y0), gap = (x, y) => ROADS.some(r => inRect({ x, y }, r, 8)) || (RAIL && y > RAIL.y - 8 && y < RAIL.y + RAIL.h + 8);
+    const pieces = []; let start = null;
+    for (let d = 0; d <= len; d += 5) {
+      const x = x0 + (x1 - x0) * d / len, y = y0 + (y1 - y0) * d / len, g = gap(x, y);
+      if (!g && !start) start = [x, y];
+      if ((g || d + 5 > len) && start) { pieces.push([...start, x, y]); start = null; }
+    }
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); // shadow
+    for (const [a, b, c, d] of pieces) { ctx.moveTo(a + 3, b + 4); ctx.lineTo(c + 3, d + 4); }
+    ctx.stroke();
+    ctx.strokeStyle = '#a9a9a0'; ctx.lineWidth = 1.5; ctx.beginPath(); // two wire strands
+    for (const [a, b, c, d] of pieces) for (const o of [-3, 3]) { const ox = x0 === x1 ? o : 0, oy = y0 === y1 ? o : 0; ctx.moveTo(a + ox, b + oy); ctx.lineTo(c + ox, d + oy); }
+    ctx.stroke();
+    const n = Math.floor(len / 70);
+    for (let i = 0; i <= n; i++) {
+      const px = x0 + (x1 - x0) * i / n, py = y0 + (y1 - y0) * i / n;
+      if (px < vx0 || px > vx1 || py < vy0 || py > vy1 || gap(px, py)) continue;
+      ctx.fillStyle = '#4a3218'; ctx.fillRect(px - 4, py - 4, 8, 8);
+      ctx.fillStyle = '#7a5530'; ctx.fillRect(px - 3, py - 3, 5, 5);
+    }
+  }
+}
 function drawBarricades() {
   const flash = Math.floor(time * 4) % 2;
   for (const b of barricades) {
@@ -1908,13 +2002,45 @@ function drawPlayer() {
   ctx.save();
   ctx.translate(p.x, p.y);
   if (p.stun > 0 && Math.floor(time * 10) % 2) ctx.globalAlpha = 0.4;
-  ctx.rotate(p.face);
-  ctx.fillStyle = '#556b2f';
-  ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#3b2a14'; ctx.fillRect(8, -3, 18, 6); // dart gun
-  ctx.fillStyle = '#c2a56b';
-  ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill(); // hat
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(3, 4, 17, 14, 0, 0, Math.PI * 2); ctx.fill(); // shadow
+  ctx.rotate(p.face); // the officer faces +x
+  const step = p.moveSp ? Math.sin(time * (p.running ? 16 : 11)) * 7 : 0;
+  // legs: khaki trousers and black boots, swinging while walking
+  for (const [ly, d] of [[-6, step], [6, -step]]) {
+    ctx.fillStyle = '#7d6b45'; ctx.beginPath(); ctx.ellipse(d * 0.5, ly, 8, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1c1a17'; ctx.beginPath(); ctx.ellipse(d + 5, ly, 4.5, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // backpack
+  ctx.fillStyle = '#3d4a26'; ctx.beginPath(); ctx.roundRect(-15, -8, 9, 16, 3); ctx.fill();
+  ctx.fillStyle = '#2b3519'; ctx.fillRect(-14, -8, 2, 16);
+  // torso: olive-khaki forest uniform with shoulder straps and a light gradient
+  const tg = ctx.createLinearGradient(0, -13, 0, 13);
+  tg.addColorStop(0, '#8d8a55'); tg.addColorStop(0.5, '#6f6d3e'); tg.addColorStop(1, '#55532d');
+  ctx.fillStyle = tg; ctx.beginPath(); ctx.ellipse(-1, 0, 8.5, 14.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3e4a22'; ctx.fillRect(-4, -13.5, 6, 3); ctx.fillRect(-4, 10.5, 6, 3); // epaulettes
+  ctx.fillStyle = '#c62828'; ctx.fillRect(1, -11, 2.5, 3); // badge
+  // arms holding the tranquilizer rifle out in front
+  ctx.strokeStyle = '#6f6d3e'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(10, 5); ctx.moveTo(0, -10); ctx.lineTo(15, -1); ctx.stroke();
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = '#4a2f17'; ctx.beginPath(); ctx.roundRect(4, 1, 12, 5, 2); ctx.fill(); // stock
+  ctx.fillStyle = '#26262a'; ctx.fillRect(14, 1.5, 22, 3); // barrel
+  ctx.fillStyle = '#3a3a40'; ctx.fillRect(14, -1.5, 8, 2.5); // scope
+  ctx.fillStyle = '#a0662f'; ctx.beginPath(); ctx.arc(10, 5, 2.6, 0, Math.PI * 2); ctx.arc(15, -1, 2.6, 0, Math.PI * 2); ctx.fill(); // hands
+  // head under a wide-brim khaki field hat
+  ctx.fillStyle = '#8a5a2b'; ctx.beginPath(); ctx.arc(3.5, 0, 4.5, 0, Math.PI * 2); ctx.fill(); // face, under the hat's front
+  ctx.fillStyle = '#b89a5c'; ctx.beginPath(); ctx.ellipse(0, 0, 7.6, 7.2, 0, 0, Math.PI * 2); ctx.fill(); // brim
+  ctx.strokeStyle = '#8c7240'; ctx.lineWidth = 1; ctx.stroke();
+  const hg = ctx.createRadialGradient(-1, -1.5, 0.5, 0, 0, 4.8);
+  hg.addColorStop(0, '#d8bd80'); hg.addColorStop(1, '#a2834a');
+  ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(-0.5, 0, 4.6, 0, Math.PI * 2); ctx.fill(); // crown
+  ctx.strokeStyle = '#3e4a22'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(-0.5, 0, 4.7, 0, Math.PI * 2); ctx.stroke(); // band
   ctx.restore();
+  if (officerName) { // name tag under the officer
+    ctx.font = `bold 11px ${FONT}`; const w = ctx.measureText(officerName).width;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(p.x - w / 2 - 4, p.y + 21, w + 8, 15);
+    ctx.fillStyle = '#ffe082'; ctx.fillText(officerName, p.x - w / 2, p.y + 32);
+  }
 }
 
 function drawFog() {
@@ -2156,7 +2282,7 @@ const HELP_KEYS = [
 ];
 const HELP_TOUCH = [
   ['Left side', 'Drag your thumb to move'], ['Push stick far', 'Run (scares the tiger)'],
-  ['Tap right side', 'Aim and fire a dart there'], ['FIRE', 'Fire where you are facing'],
+  ['Touch right side', 'Aim / look there (hold and drag)'], ['FIRE', 'Fire a dart toward your aim'],
   ['DOSE', 'Switch Low / Med / High'], ['ACT', 'Evacuate villager / capture tiger'],
   ['BAR', `Police barricade in front (max ${MAX_BARRICADES})`], ['DRONE', 'Drone scan (shows tiger 3.5 s)'],
   ['GEAR', 'Use net / bait / flare / dogs'], ['⇄', 'Change gear'], ['II', 'Pause menu'],
@@ -2190,7 +2316,7 @@ function drawHelp() {
   // level twist
   ctx.fillStyle = '#ffcc80'; ctx.font = `bold 16px ${FONT}`; ctx.fillText(`THIS LEVEL: ${L.name}`, 40, y + 10);
   ctx.fillStyle = '#eee'; ctx.font = `15px ${FONT}`;
-  const ly = wrapText(L.brief.slice(1).map(b => b[0]).join(' ') || L.brief[0][0], 40, y + 34, 580, 21);
+  const ly = wrapText(named(L.brief.slice(1).map(b => b[0]).join(' ') || L.brief[0][0]), 40, y + 34, 580, 21);
   // "Meet T37" card with a real photo, in the space under the level text
   const hp = photo('water'), cy = Math.max(ly + 8, 566);
   if (hp && cy + 104 <= 712) {
@@ -2277,6 +2403,13 @@ function drawTitle() {
   ctx.fillStyle = endlessSel ? '#ffe082' : '#80deea'; ctx.font = `bold 14px ${FONT}`;
   ctx.fillText(`${endlessSel ? '▶ ' : '   '}0. ENDLESS MODE`, px + 14, ey);
   ctx.font = `13px ${FONT}`; ctx.fillStyle = '#ffd54f'; ctx.fillText(`Best ${endlessBest}`, px + 212, ey);
+  const ob = OFFICER_BTN(); // officer name, tap or press O to change
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+  ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 1.5; ctx.strokeRect(ob.x, ob.y, ob.w, ob.h);
+  ctx.fillStyle = '#ffcc80'; ctx.font = `bold 15px ${FONT}`;
+  const on = `Officer: ${officerName || '(tap to set name)'}  ✎`;
+  ctx.fillText(on.length > 34 ? on.slice(0, 33) + '…' : on, ob.x + 12, ob.y + 25);
+  if (!touchMode) { ctx.fillStyle = '#999'; ctx.font = `11px ${FONT}`; ctx.fillText('press O to change', ob.x + ob.w - 102, ob.y + ob.h + 14); }
   if (needsHomeScreen) {
     const msg = 'For fullscreen on iPhone: tap Share  ⬆  then "Add to Home Screen", and open the game from that icon';
     ctx.font = `bold 15px ${FONT}`; const w = ctx.measureText(msg).width + 30;
@@ -2341,7 +2474,7 @@ function startBulletin() {
   bulStories = [{
     inset: 'capture', tag: 'TIGER CAPTURED',
     head: [`Tiger T37 captured alive near ${L.place}`, `${L.placeTa} T37 புலி உயிருடன் பிடிபட்டது`],
-    sub: [`CM ${CM_NAME} presents ${md} medal to the forest officer`, `வன அதிகாரிக்கு முதல்வர் ${CM_NAME_TA} ${mdTa}ப் பதக்கம் வழங்கினார்`],
+    sub: [`CM ${CM_NAME} presents ${md} medal to forest officer${officerName ? ' ' + officerName : ''}`, `வன அதிகாரிக்கு முதல்வர் ${CM_NAME_TA} ${mdTa}ப் பதக்கம் வழங்கினார்`],
     facts: [['TIME', mm], ['DARTS', `${used}`], ['EVACUATED', `${saved}/${villagers.length}`], ['RATING', '★'.repeat(winStars) + '☆'.repeat(3 - winStars)]],
   }];
   const next = LEVELS[levelIdx + 1];
@@ -2624,7 +2757,7 @@ function drawEnding(now) {
       ctx.save(); ctx.translate(c.x + Math.sin(endT * 3 + c.r) * 12, yy); ctx.rotate(endT * 4 + c.r);
       ctx.fillStyle = c.c; ctx.fillRect(-4, -2, 8, 4); ctx.restore();
     }
-    caption(`The ${['', 'bronze', 'silver', 'gold'][endStars]} medal for the officer who brought the tiger home.`, `புலியைப் பத்திரமாக மீட்ட அதிகாரிக்கு ${['', 'வெண்கல', 'வெள்ளி', 'தங்க'][endStars]}ப் பதக்கம்.`, t - 0.5);
+    caption(`The ${['', 'bronze', 'silver', 'gold'][endStars]} medal for ${OFFICER()}, who brought the tiger home.`, `புலியைப் பத்திரமாக மீட்ட அதிகாரிக்கு ${['', 'வெண்கல', 'வெள்ளி', 'தங்க'][endStars]}ப் பதக்கம்.`, t - 0.5);
   } else { // scrolling credits
     ctx.fillStyle = '#060a12'; ctx.fillRect(0, 0, VW, VH);
     // Veeran's story in real photos, crossfading slowly behind the text
@@ -2637,8 +2770,9 @@ function drawEnding(now) {
       }
       ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(0, 0, VW, VH);
     } else drawTigerAt(VW * 0.82, VH * 0.55, 0.5, 2.2 * k, true);
-    let y = VH + 40 - Math.min(t, creditsLen()) * ((CREDITS.length * 40 + VH * 0.3) / creditsLen());
-    for (const [txt, size, color, li] of CREDITS) {
+    const credits = officerName ? [...CREDITS.slice(0, 7), ['STARRING', 16, '#ffcc80'], [`Forest Officer ${officerName}`, 24, '#fff'], ['', 30], ...CREDITS.slice(7)] : CREDITS;
+    let y = VH + 40 - Math.min(t, creditsLen()) * ((credits.length * 40 + VH * 0.3) / creditsLen());
+    for (const [txt, size, color, li] of credits) {
       if (txt && y > -40 && y < VH + 40) {
         if (li !== undefined) {
           const st = bestStars[li] || 0;
@@ -2988,7 +3122,7 @@ function drawCover(img, x, y, w, h, zoom = 1) {
 
 function startBriefing() { if (endless) loadLevel(levelIdx); reset(); state = 'briefing'; briefIdx = 0; briefT = 0; }
 function advanceBriefing() {
-  const full = L.brief[briefIdx][0].length / 40 + 0.3;
+  const full = named(L.brief[briefIdx][0]).length / 40 + 0.3;
   if (briefT < full) { briefT = full; return; } // finish typing first
   briefIdx++; briefT = 0;
   if (briefIdx >= L.brief.length) state = 'play';
@@ -3191,7 +3325,7 @@ function drawBriefing() {
   centerText('முதல்வர் செய்தியாளர் சந்திப்பு', 100, 18, '#f5e6a8');
   centerText(`LEVEL ${levelIdx + 1}: ${L.name}  —  ${L.ta}`, 140, 17, '#ffcc80');
 
-  const typing = briefT < L.brief[briefIdx][0].length / 40;
+  const typing = briefT < named(L.brief[briefIdx][0]).length / 40;
   const s = clamp((baseY - 165) / 258, 0.7, 1.5);
   if (cmPhotoOk) drawCMPhotoFrame(baseY, now);
   else drawCM(VW / 2, baseY, s, typing, false);
@@ -3246,7 +3380,7 @@ function drawBriefing() {
   ctx.fillStyle = '#fff'; ctx.font = `bold 17px ${FONT}`;
   ctx.fillText(`Hon. Chief Minister ${CM_NAME}`, boxX + 12, boxY - 39);
   ctx.font = `14px ${FONT}`; ctx.fillText(`மாண்புமிகு முதல்வர் ${CM_NAME_TA}`, boxX + 12, boxY - 18);
-  const [en, ta] = L.brief[briefIdx];
+  const en = named(L.brief[briefIdx][0]), ta = L.brief[briefIdx][1];
   const n = Math.floor(briefT * 40);
   ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillRect(boxX, boxY, boxW, 120);
   ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 2; ctx.strokeRect(boxX, boxY, boxW, 120);
@@ -3360,7 +3494,7 @@ function drawPressMeetPhoto(now) {
   const band = ctx.createLinearGradient(0, VH - 215, 0, VH - 118);
   band.addColorStop(0, 'rgba(0,0,0,0)'); band.addColorStop(0.35, 'rgba(0,0,0,0.6)'); band.addColorStop(1, 'rgba(0,0,0,0.6)');
   ctx.fillStyle = band; ctx.fillRect(0, VH - 215, VW, 97);
-  const [en, ta] = L.brief[briefIdx];
+  const en = named(L.brief[briefIdx][0]), ta = L.brief[briefIdx][1];
   const typing = briefT < en.length / 40;
   const shown = en.slice(0, Math.floor(briefT * 40));
   const fsEn = fitFont(en, 26, VW - 80, true);
@@ -3466,6 +3600,91 @@ function drawPhotoMedal(x, y, r, stars) {
   const nm = 'T37 VEERAN'; ctx.fillText(nm, -ctx.measureText(nm).width / 2, r * 0.86);
   ctx.restore();
 }
+// Front view of the forest officer in dress uniform, saluting, with the medal. (x, y) = feet.
+function drawOfficerFront(x, y, s, medal) {
+  const skin = '#9a6438', skinD = '#7a4a26', khaki = '#7d7a45', khakiD = '#5c5a30', khakiL = '#9c9862';
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(0, 2, 42, 8, 0, 0, Math.PI * 2); ctx.fill();
+  // boots
+  ctx.fillStyle = '#141210';
+  ctx.beginPath(); ctx.roundRect(-24, -14, 20, 14, [4, 4, 2, 2]); ctx.roundRect(4, -14, 20, 14, [4, 4, 2, 2]); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(-20, -12, 8, 3); ctx.fillRect(8, -12, 8, 3); // polish shine
+  // trousers with shading and creases
+  const tg = ctx.createLinearGradient(-24, 0, 24, 0);
+  tg.addColorStop(0, khakiD); tg.addColorStop(0.35, khaki); tg.addColorStop(0.65, khaki); tg.addColorStop(1, khakiD);
+  ctx.fillStyle = tg;
+  ctx.beginPath(); ctx.moveTo(-25, -104); ctx.lineTo(25, -104); ctx.lineTo(23, -13); ctx.lineTo(4, -13); ctx.lineTo(1, -78); ctx.lineTo(-1, -78); ctx.lineTo(-4, -13); ctx.lineTo(-23, -13); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-13, -96); ctx.lineTo(-13, -16); ctx.moveTo(13, -96); ctx.lineTo(13, -16); ctx.stroke();
+  // shirt (tucked in), tapering from the shoulders to the waist
+  const sg = ctx.createLinearGradient(-36, 0, 36, 0);
+  sg.addColorStop(0, khakiD); sg.addColorStop(0.3, khakiL); sg.addColorStop(0.7, khaki); sg.addColorStop(1, khakiD);
+  ctx.fillStyle = sg;
+  ctx.beginPath(); ctx.moveTo(-36, -172); ctx.quadraticCurveTo(-40, -150, -28, -102); ctx.lineTo(28, -102); ctx.quadraticCurveTo(40, -150, 36, -172);
+  ctx.quadraticCurveTo(0, -184, -36, -172); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, -170); ctx.lineTo(0, -104); ctx.stroke(); // placket
+  ctx.fillStyle = '#4a4628'; for (let by = -160; by > -106; by -= 14) { ctx.beginPath(); ctx.arc(1.5, by, 1.6, 0, Math.PI * 2); ctx.fill(); } // buttons
+  for (const sx of [-1, 1]) { // chest pockets with flaps
+    ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(sx * 22 - 9, -152, 18, 20);
+    ctx.fillStyle = khakiD; ctx.beginPath(); ctx.moveTo(sx * 22 - 10, -154); ctx.lineTo(sx * 22 + 10, -154); ctx.lineTo(sx * 22 + 10, -147); ctx.lineTo(sx * 22, -144); ctx.lineTo(sx * 22 - 10, -147); ctx.fill();
+  }
+  ctx.fillStyle = '#111'; ctx.fillRect(13, -140, 20, 6); // name plate
+  ctx.fillStyle = '#e0e0e0'; ctx.font = 'bold 5px sans-serif'; ctx.fillText((officerName || 'OFFICER').toUpperCase().slice(0, 8), 14.5, -135.5);
+  // belt with brass buckle
+  ctx.fillStyle = '#3b2412'; ctx.fillRect(-28, -108, 56, 8);
+  ctx.fillStyle = '#c9a227'; ctx.fillRect(-6, -109, 12, 10); ctx.fillStyle = '#8a6d12'; ctx.fillRect(-3, -106, 6, 4);
+  // epaulettes with stars
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = '#2f3d1a'; ctx.beginPath(); ctx.roundRect(sx * 30 - 9, -178, 18, 8, 3); ctx.fill();
+    ctx.fillStyle = '#e8c547'; ctx.font = 'bold 7px sans-serif'; ctx.fillText('★', sx * 30 - 3.5, -171.5);
+  }
+  // left arm (viewer's right) straight down
+  ctx.lineCap = 'round'; ctx.strokeStyle = khaki; ctx.lineWidth = 14;
+  ctx.beginPath(); ctx.moveTo(36, -168); ctx.quadraticCurveTo(44, -135, 40, -100); ctx.stroke();
+  ctx.strokeStyle = khakiD; ctx.lineWidth = 15; ctx.beginPath(); ctx.moveTo(41, -106); ctx.lineTo(40, -101); ctx.stroke(); // cuff
+  ctx.fillStyle = skin; ctx.beginPath(); ctx.ellipse(40, -92, 6, 8, 0, 0, Math.PI * 2); ctx.fill();
+  // right arm (viewer's left) raised in a salute, hand at the cap brim
+  ctx.strokeStyle = khaki; ctx.lineWidth = 14;
+  ctx.beginPath(); ctx.moveTo(-36, -168); ctx.lineTo(-60, -186); ctx.stroke(); // upper arm out to the side
+  ctx.strokeStyle = khakiL; ctx.beginPath(); ctx.moveTo(-60, -186); ctx.lineTo(-30, -222); ctx.stroke(); // forearm up to the brow
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = skin; ctx.save(); ctx.translate(-22, -228); ctx.rotate(-0.5);
+  ctx.beginPath(); ctx.roundRect(-10, -4, 20, 8, 3); ctx.fill(); ctx.restore(); // flat hand, fingers to the brim
+  // neck and collar
+  ctx.fillStyle = skinD; ctx.fillRect(-7, -190, 14, 16);
+  ctx.fillStyle = khakiL; ctx.beginPath(); ctx.moveTo(-14, -180); ctx.lineTo(0, -166); ctx.lineTo(-4, -182); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(14, -180); ctx.lineTo(0, -166); ctx.lineTo(4, -182); ctx.fill();
+  // ribbon and medal hanging at the chest
+  ctx.fillStyle = '#c62828'; ctx.beginPath(); ctx.moveTo(-7, -178); ctx.lineTo(7, -178); ctx.lineTo(4, -142); ctx.lineTo(-4, -142); ctx.fill();
+  ctx.fillStyle = '#1565c0'; ctx.fillRect(-1.5, -178, 3, 36);
+  ctx.fillStyle = medal[1]; ctx.strokeStyle = medal[2]; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, -130, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = medal[2]; ctx.font = `bold 14px ${FONT}`; ctx.fillText('★', -6, -125);
+  // head: ears, face shading, hair at the sides
+  ctx.fillStyle = skinD; ctx.beginPath(); ctx.ellipse(-17, -206, 4, 7, 0, 0, Math.PI * 2); ctx.ellipse(17, -206, 4, 7, 0, 0, Math.PI * 2); ctx.fill();
+  const fg = ctx.createRadialGradient(-5, -212, 4, 0, -205, 22);
+  fg.addColorStop(0, '#b07a4a'); fg.addColorStop(1, skinD);
+  ctx.fillStyle = fg; ctx.beginPath(); ctx.ellipse(0, -205, 16, 20, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1b1410'; ctx.fillRect(-16, -218, 4, 10); ctx.fillRect(12, -218, 4, 10); // sideburns
+  // eyes, brows, nose, moustache, mouth
+  for (const ex of [-6.5, 6.5]) {
+    ctx.fillStyle = '#f4efe6'; ctx.beginPath(); ctx.ellipse(ex, -208, 3.6, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2a1a10'; ctx.beginPath(); ctx.arc(ex, -208, 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillRect(ex + 0.4, -209.2, 0.9, 0.9);
+    ctx.strokeStyle = '#1b1410'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(ex - 4, -213); ctx.quadraticCurveTo(ex, -215, ex + 4, -213); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(80,40,15,0.6)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(-1, -206); ctx.quadraticCurveTo(-3, -199, 0, -198); ctx.quadraticCurveTo(3, -198, 2.5, -199.5); ctx.stroke();
+  ctx.fillStyle = '#1b1410'; ctx.beginPath(); ctx.moveTo(-9, -193); ctx.quadraticCurveTo(0, -198, 9, -193); ctx.quadraticCurveTo(0, -195, -9, -193); ctx.fill(); // moustache
+  ctx.strokeStyle = '#6e2e1a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-5, -190); ctx.quadraticCurveTo(0, -187, 5, -190); ctx.stroke(); // proud smile
+  // peaked forest cap: crown, green band, gold badge, dark visor
+  const cg = ctx.createLinearGradient(0, -240, 0, -220);
+  cg.addColorStop(0, khakiL); cg.addColorStop(1, khaki);
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(0, -229, 22, 10, 0, Math.PI, Math.PI * 2); ctx.lineTo(18, -222); ctx.lineTo(-18, -222); ctx.fill();
+  ctx.fillStyle = '#2f3d1a'; ctx.fillRect(-18, -226, 36, 5);
+  ctx.fillStyle = '#d4af37'; ctx.beginPath(); ctx.arc(0, -230, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#8a6d12'; ctx.beginPath(); ctx.arc(0, -230, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1e1a14'; ctx.beginPath(); ctx.ellipse(0, -221, 19, 4, 0, 0, Math.PI); ctx.fill(); // visor
+  ctx.restore();
+}
 function drawMedalCeremony(stars) {
   const medal = stars === 3 ? ['GOLD', '#ffd54f', '#b8860b'] : stars === 2 ? ['SILVER', '#e0e0e0', '#9e9e9e'] : ['BRONZE', '#d7894a', '#8d5524'];
   const cx = VW / 2;
@@ -3476,31 +3695,18 @@ function drawMedalCeremony(stars) {
     drawCover(cmPhoto, cx - 420 - pw / 2, baseY - ph, pw, ph);
     ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 3; ctx.strokeRect(cx - 420 - pw / 2 - 5, baseY - ph - 5, pw + 10, ph + 10);
   } else drawCM(cx - 420, baseY, 0.9, false, true);
-  // officer receiving medal (front view)
-  ctx.save(); ctx.translate(cx + 420, baseY); ctx.scale(0.9, 0.9);
-  ctx.fillStyle = '#556b2f'; ctx.fillRect(-26, -90, 52, 90); ctx.fillRect(-30, -170, 60, 84);
-  ctx.fillStyle = '#3e4f22'; ctx.fillRect(-30, -95, 60, 7);
-  ctx.fillStyle = '#7b4a1e'; ctx.fillRect(-7, -182, 14, 14);
-  ctx.fillStyle = '#a0662f'; ctx.beginPath(); ctx.ellipse(0, -202, 20, 24, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#c2a56b'; ctx.fillRect(-26, -228, 52, 10); ctx.beginPath(); ctx.ellipse(0, -228, 18, 10, 0, Math.PI, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(-7, -204, 2.2, 0, Math.PI * 2); ctx.arc(7, -204, 2.2, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#4e2a10'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -193, 6, 0.2, Math.PI - 0.2); ctx.stroke();
-  // ribbon + medal
-  ctx.fillStyle = '#c62828'; ctx.beginPath(); ctx.moveTo(-8, -168); ctx.lineTo(8, -168); ctx.lineTo(4, -135); ctx.lineTo(-4, -135); ctx.fill();
-  ctx.fillStyle = medal[1]; ctx.strokeStyle = medal[2]; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(0, -124, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = medal[2]; ctx.font = `bold 14px ${FONT}`; ctx.fillText('★', -6, -119);
-  ctx.restore();
+  drawOfficerFront(cx + 420, baseY, 0.9, medal); // officer receiving the medal, saluting
   ctx.fillStyle = medal[1]; ctx.font = `bold 16px ${FONT}`;
   const lbl = `${medal[0]} MEDAL`;
   ctx.fillText(lbl, cx + 420 - ctx.measureText(lbl).width / 2, baseY + 26);
+  if (officerName) { ctx.fillStyle = '#ddd'; ctx.font = `13px ${FONT}`; const on = `Officer ${officerName}`; ctx.fillText(on, cx + 420 - ctx.measureText(on).width / 2, baseY + 44); }
   // CM speech bubble
   const bx = cx - 420, by = baseY - 300;
   ctx.fillStyle = 'rgba(255,255,255,0.95)';
   ctx.fillRect(bx - 150, by - 30, 330, 70);
   ctx.beginPath(); ctx.moveTo(bx - 10, by + 40); ctx.lineTo(bx + 10, by + 40); ctx.lineTo(bx, by + 58); ctx.fill();
   ctx.fillStyle = '#1b3a5c'; ctx.font = `bold 15px ${FONT}`;
-  ctx.fillText('Well done, officer!', bx - 138, by - 6);
+  ctx.fillText(officerName ? `Well done, Officer ${officerName}!` : 'Well done, officer!', bx - 138, by - 6);
   ctx.font = `13px ${FONT}`;
   ctx.fillText('Tamil Nadu is proud of you.', bx - 138, by + 12);
   ctx.fillText('சபாஷ்! தமிழ்நாடு பெருமை கொள்கிறது!', bx - 138, by + 32);
@@ -3577,7 +3783,7 @@ function aimAhead(d) {
   mouse.y = player.y - cam.y + Math.sin(player.face) * d;
 }
 function pressButton(id) {
-  if (id === 'fire') { aimAhead(200); shoot(); }
+  if (id === 'fire') { if (time - lastAimT > 1.2) aimAhead(200); shoot(); } // toward the aim point if one is set
   else if (id === 'act') interact();
   else if (id === 'bar') { aimAhead(120); placeBarricade(); }
   else if (id === 'drone') useDrone();
@@ -3600,6 +3806,7 @@ function tapMenu(x, y) {
       const ry = ty + 58 + i * 30;
       if (x > 30 && x < 330 && y > ry - 22 && y < ry + 8) { if (i < unlocked) { loadLevel(i); endlessSel = false; } return; }
     }
+    if (inBox(x, y, OFFICER_BTN())) { askName(); return; }
     const ery = ty + 58 + LEVELS.length * 30 + 8;
     if (x > 30 && x < 330 && y > ery - 22 && y < ery + 8) { endlessSel = true; return; }
     startSelected();
@@ -3639,7 +3846,7 @@ function onTouchStart(e) {
       joy.id = t.identifier; joy.cx = joy.x = x; joy.cy = joy.y = y;
       touchRoles.set(t.identifier, 'joy'); continue;
     }
-    mouse.x = x; mouse.y = y; lastAimT = time; shoot();
+    mouse.x = x; mouse.y = y; lastAimT = time; // aim / look only: the FIRE button shoots
     touchRoles.set(t.identifier, 'aim');
   }
 }
@@ -3669,6 +3876,7 @@ function drawTouchControls() {
   // joystick (floating: appears where the thumb lands)
   const R = JOY_R * SCALE;
   const cx = joy.id !== null ? joy.cx : 110 * SCALE, cy = joy.id !== null ? joy.cy : VH - 56 - 90 * SCALE;
+  ctx.globalAlpha = joy.id === null && Math.hypot(tiger.x - cam.x - cx, tiger.y - cam.y - cy) < R + 45 ? 0.25 : 1; // see-through over the tiger
   ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   let kx = cx, ky = cy;
@@ -3682,9 +3890,12 @@ function drawTouchControls() {
     ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.font = `bold ${Math.round(11 * SCALE)}px ${FONT}`;
     const t = 'MOVE'; ctx.fillText(t, cx - ctx.measureText(t).width / 2, cy + R + 14 * SCALE);
   }
+  ctx.globalAlpha = 1;
   // action buttons
+  const tsx = tiger.x - cam.x, tsy = tiger.y - cam.y;
   for (const b of touchButtons()) {
     ctx.globalAlpha = (b.id === 'drone' && droneCd > 0) || (b.id === 'fire' && dartsLeft <= 0) || (b.id === 'gear' && gear[GEAR[gearSel].id] <= 0) ? 0.45 : 1;
+    if (Math.hypot(tsx - b.x, tsy - b.y) < b.r + 45) ctx.globalAlpha = 0.25; // see-through when the tiger is underneath
     ctx.fillStyle = b.color + 'b0'; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fff';
